@@ -1,0 +1,1 @@
+Report retrieval as an INTERNAL `gen_ai.retrieval` span without `gen_ai.data_source.id`, `server.address` and `server.port`.

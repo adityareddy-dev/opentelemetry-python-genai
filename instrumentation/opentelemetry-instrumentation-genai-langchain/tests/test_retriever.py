@@ -26,6 +26,7 @@ from pydantic import Field
 from opentelemetry.instrumentation.genai.langchain import LangChainInstrumentor
 from opentelemetry.semconv._incubating.attributes import gen_ai_attributes
 from opentelemetry.semconv.attributes import error_attributes
+from opentelemetry.trace import SpanKind
 
 # ---------------------------------------------------------------------------
 # Fake retriever helpers
@@ -127,9 +128,10 @@ def test_retrieval_span_attributes(
     span = spans[0]
 
     assert span.name == "retrieval"
+    assert span.kind == SpanKind.INTERNAL
     attrs = span.attributes
     assert attrs[gen_ai_attributes.GEN_AI_OPERATION_NAME] == "retrieval"
-    assert attrs[gen_ai_attributes.GEN_AI_PROVIDER_NAME] == "FakeVectorStore"
+    assert gen_ai_attributes.GEN_AI_PROVIDER_NAME not in attrs
 
     should_capture = capture_content in ("SPAN_ONLY", "SPAN_AND_EVENT")
     if should_capture:
@@ -176,7 +178,7 @@ def test_retrieval_span_no_model_when_ls_embedding_model_absent(
     assert gen_ai_attributes.GEN_AI_REQUEST_MODEL not in spans[0].attributes
 
 
-def test_retrieval_span_model_set_when_ls_embedding_model_present(
+def test_retrieval_span_no_model_when_ls_embedding_model_present(
     span_exporter, start_instrumentation, monkeypatch
 ):
     monkeypatch.setenv(
@@ -193,10 +195,7 @@ def test_retrieval_span_model_set_when_ls_embedding_model_present(
     retriever.invoke("q")
 
     spans = span_exporter.get_finished_spans()
-    assert (
-        spans[0].attributes[gen_ai_attributes.GEN_AI_REQUEST_MODEL]
-        == "text-embedding-3-small"
-    )
+    assert gen_ai_attributes.GEN_AI_REQUEST_MODEL not in spans[0].attributes
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +221,7 @@ def test_retrieval_error_span(
     assert span.name == "retrieval"
     attrs = span.attributes
     assert attrs[gen_ai_attributes.GEN_AI_OPERATION_NAME] == "retrieval"
-    assert attrs[gen_ai_attributes.GEN_AI_PROVIDER_NAME] == "FakeVectorStore"
+    assert gen_ai_attributes.GEN_AI_PROVIDER_NAME not in attrs
     assert attrs[error_attributes.ERROR_TYPE] == "RuntimeError"
 
 

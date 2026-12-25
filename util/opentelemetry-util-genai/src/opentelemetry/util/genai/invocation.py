@@ -54,6 +54,7 @@ from opentelemetry.util.genai._realtime_invocation import (
 )
 from opentelemetry.util.genai._retrieval_invocation import (
     CLIENT_RETRIEVAL_CONTEXT_KEY,
+    INTERNAL_RETRIEVAL_CONTEXT_KEY,
     RetrievalData,
     RetrievalInvocation,
 )
@@ -66,6 +67,7 @@ __all__ = [
     "CLIENT_FETCH_RESPONSE_CONTEXT_KEY",
     "CLIENT_INFERENCE_CONTEXT_KEY",
     "CLIENT_RETRIEVAL_CONTEXT_KEY",
+    "INTERNAL_RETRIEVAL_CONTEXT_KEY",
     "AgentInvocation",
     "ContextData",
     "ContextToken",

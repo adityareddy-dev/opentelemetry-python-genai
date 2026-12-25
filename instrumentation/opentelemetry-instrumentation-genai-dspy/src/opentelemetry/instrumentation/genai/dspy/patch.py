@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import inspect
 import sys
-import urllib.parse
 from collections.abc import (
     Awaitable,
     Callable,
@@ -1149,38 +1148,6 @@ def _extract_retrieval_k(
     return None
 
 
-def _extract_server_address_and_port(
-    instance: _RetrieverInstance,
-    rm: _RetrieverInstance | Callable[..., Any] | None,
-) -> tuple[str | None, int | None]:
-    url: object = getattr(instance, "url", None) or (
-        getattr(rm, "url", None) if rm is not None else None
-    )
-    hostname: str | None = None
-    port: int | None = None
-    if isinstance(url, str) and url:
-        try:
-            parsed = urllib.parse.urlparse(
-                url if "://" in url else f"http://{url}"
-            )
-            hostname = parsed.hostname
-            port = parsed.port
-        except ValueError:
-            pass
-
-    if port is None:
-        raw_port: object = getattr(instance, "port", None)
-        if raw_port is None and rm is not None:
-            raw_port = getattr(rm, "port", None)
-        if isinstance(raw_port, (int, str)) and not isinstance(raw_port, bool):
-            try:
-                port = int(raw_port)
-            except (ValueError, TypeError):
-                port = None
-
-    return hostname, port
-
-
 def _start_retrieval_invocation(
     handler: TelemetryHandler,
     instance: _RetrieverInstance,
@@ -1188,44 +1155,7 @@ def _start_retrieval_invocation(
     kwargs: dict[str, Any],
     wrapped: Callable[..., Any],
 ) -> RetrievalInvocation:
-    import dspy
-
-    rm: _RetrieverInstance | Callable[..., Any] | None = getattr(
-        instance, "rm", None
-    )
-    if rm is None and isinstance(instance, dspy.Retrieve):
-        rm = getattr(dspy.settings, "rm", None)
-
-    # DSPy retrieval models lack a uniform identifier schema, so inspect common index
-    # attributes across the retriever instance and configured RM.
-    data_source_id: str | None = (
-        getattr(instance, "data_source_id", None)
-        or getattr(instance, "index_name", None)
-        or getattr(instance, "collection_name", None)
-        or getattr(instance, "_weaviate_collection_name", None)
-        or getattr(instance, "databricks_index_name", None)
-    )
-    if data_source_id is None and rm is not None:
-        data_source_id = (
-            getattr(rm, "data_source_id", None)
-            or getattr(rm, "index_name", None)
-            or getattr(rm, "collection_name", None)
-            or getattr(rm, "_weaviate_collection_name", None)
-            or getattr(rm, "databricks_index_name", None)
-        )
-
-    server_address, server_port = _extract_server_address_and_port(
-        instance, rm
-    )
-
-    invocation = handler.retrieval(
-        data_source_id=str(data_source_id)
-        if data_source_id is not None
-        else None,
-        server_address=server_address,
-        server_port=server_port,
-        _attach_to_context=False,
-    )
+    invocation = handler.retrieval(_attach_to_context=False)
 
     target_callable: Callable[..., Any] = wrapped
     # Retrieve.__call__ delegates *args, **kwargs without named parameters; bind

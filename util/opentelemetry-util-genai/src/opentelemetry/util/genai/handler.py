@@ -88,6 +88,7 @@ from opentelemetry.util.genai.invocation import (
     CLIENT_FETCH_RESPONSE_CONTEXT_KEY,
     CLIENT_INFERENCE_CONTEXT_KEY,
     CLIENT_RETRIEVAL_CONTEXT_KEY,
+    INTERNAL_RETRIEVAL_CONTEXT_KEY,
     EmbeddingData,
     EmbeddingInvocation,
     Error,
@@ -221,7 +222,14 @@ class TelemetryHandler:
         context: Context | None = None,
         _attach_to_context: bool = True,
     ) -> RetrievalInvocation:
-        """Returns a Retrieval invocation. Starts span when called.
+        """Returns a Retrieval invocation (INTERNAL span kind). Starts span when called.
+
+        .. deprecated:: 1.5b0
+            Passing ``data_source_id``, ``provider``, ``request_model``,
+            ``server_address`` or ``server_port`` is deprecated and starts the
+            deprecated ``gen_ai.retrieval.client`` span (CLIENT span kind).
+            Instrument calls to retrieval or search services following database
+            or other applicable client semantic conventions instead.
 
         Args:
             context: An optional OpenTelemetry Context to parent the span.
@@ -232,10 +240,25 @@ class TelemetryHandler:
 
         Only set data attributes on the invocation object, do not modify the span or context.
         """
+        is_client = any(
+            argument is not None
+            for argument in (
+                data_source_id,
+                provider,
+                request_model,
+                server_address,
+                server_port,
+            )
+        )
+        context_key = (
+            CLIENT_RETRIEVAL_CONTEXT_KEY
+            if is_client
+            else INTERNAL_RETRIEVAL_CONTEXT_KEY
+        )
         invocation_cls: type[RetrievalInvocation] = (
             SuppressedRetrievalInvocation
             if isinstance(
-                get_value(CLIENT_RETRIEVAL_CONTEXT_KEY, context=context),
+                get_value(context_key, context=context),
                 RetrievalData,
             )
             else RetrievalInvocation
@@ -251,6 +274,7 @@ class TelemetryHandler:
             server_port=server_port,
             content_capturing_mode=self._content_capturing_mode,
             context=context,
+            context_key=context_key,
             _attach_to_context=_attach_to_context,
         )
 

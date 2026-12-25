@@ -28,7 +28,7 @@ from opentelemetry.semconv._incubating.attributes import (
 )
 from opentelemetry.semconv.attributes import error_attributes
 from opentelemetry.test_util_genai.instrumentor import instrument
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import SpanKind, StatusCode
 from opentelemetry.util.genai.handler import TelemetryHandler
 from opentelemetry.util.genai.invocation import RetrievalInvocation
 from opentelemetry.util.genai.types import RetrievalDocument
@@ -83,6 +83,7 @@ def test_sync_retrieve_execution(
     span = spans[0]
 
     assert span.name == "retrieval"
+    assert span.kind == SpanKind.INTERNAL
     assert span.status.status_code == StatusCode.UNSET
     attrs = span.attributes or {}
     assert attrs.get(GenAI.GEN_AI_OPERATION_NAME) == "retrieval"
@@ -265,7 +266,7 @@ def test_retrieve_no_rm_loaded(
     assert attrs.get(GenAI.GEN_AI_OPERATION_NAME) == "retrieval"
 
 
-def test_retrieve_data_source_id(
+def test_retrieve_omits_data_source_id(
     tracer_provider: TracerProvider,
     logger_provider: LoggerProvider,
     meter_provider: MeterProvider,
@@ -287,9 +288,10 @@ def test_retrieve_data_source_id(
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
     span = spans[0]
-    assert span.name == "retrieval wiki_collection"
+    assert span.name == "retrieval"
+    assert span.kind == SpanKind.INTERNAL
     attrs = span.attributes or {}
-    assert attrs.get(GenAI.GEN_AI_DATA_SOURCE_ID) == "wiki_collection"
+    assert GenAI.GEN_AI_DATA_SOURCE_ID not in attrs
     assert GenAI.GEN_AI_PROVIDER_NAME not in attrs
 
 
@@ -400,10 +402,9 @@ def test_colbertv2_direct_and_via_retrieve(
         == "ColBERT direct query"
     )
     assert direct_attrs.get(_GEN_AI_RETRIEVAL_TOP_K) == 2
-    assert (
-        direct_attrs.get(server_attributes.SERVER_ADDRESS) == "colbert.local"
-    )
-    assert direct_attrs.get(server_attributes.SERVER_PORT) == 8893
+    assert direct_span.kind == SpanKind.INTERNAL
+    assert server_attributes.SERVER_ADDRESS not in direct_attrs
+    assert server_attributes.SERVER_PORT not in direct_attrs
     docs = direct_attrs.get(GenAI.GEN_AI_RETRIEVAL_DOCUMENTS)
     assert list(docs) == [
         {"id": "100", "score": 0.9},
@@ -416,13 +417,12 @@ def test_colbertv2_direct_and_via_retrieve(
         retrieve_attrs.get(GenAI.GEN_AI_RETRIEVAL_QUERY_TEXT)
         == "ColBERT via Retrieve"
     )
-    assert (
-        retrieve_attrs.get(server_attributes.SERVER_ADDRESS) == "colbert.local"
-    )
-    assert retrieve_attrs.get(server_attributes.SERVER_PORT) == 8893
+    assert retrieve_span.kind == SpanKind.INTERNAL
+    assert server_attributes.SERVER_ADDRESS not in retrieve_attrs
+    assert server_attributes.SERVER_PORT not in retrieve_attrs
 
 
-def test_colbertv2_separate_port_malformed_url_and_error(
+def test_colbertv2_malformed_url_and_error(
     tracer_provider: TracerProvider,
     logger_provider: LoggerProvider,
     meter_provider: MeterProvider,
@@ -430,11 +430,6 @@ def test_colbertv2_separate_port_malformed_url_and_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     import dspy.dsp.colbertv2 as colbert_mod
-
-    from opentelemetry.semconv.attributes import (
-        error_attributes,
-        server_attributes,
-    )
 
     should_fail = False
 
@@ -453,18 +448,12 @@ def test_colbertv2_separate_port_malformed_url_and_error(
         logger_provider=logger_provider,
         meter_provider=meter_provider,
     ):
-        # 1. Separate .url (without port) and .port attribute
-        colbert = dspy.ColBERTv2(url="http://colbert.local")
-        colbert.url = "http://colbert.local"
-        colbert.port = 8893
-        colbert("Separate port query", k=1)
-
-        # 2. Malformed URL does not raise from telemetry
+        # 1. Malformed URL does not raise from telemetry
         colbert_malformed = dspy.ColBERTv2(url="http://[invalid-ipv6")
-        colbert_malformed.port = "9000"
         colbert_malformed("Malformed url query", k=1)
 
-        # 3. Error path re-raises original exception and marks span as ERROR
+        # 2. Error path re-raises original exception and marks span as ERROR
+        colbert = dspy.ColBERTv2(url="http://colbert.local")
         should_fail = True
         with pytest.raises(
             ConnectionError, match="ColBERT server unreachable"
@@ -472,17 +461,10 @@ def test_colbertv2_separate_port_malformed_url_and_error(
             colbert("Error query", k=1)
 
     spans = span_exporter.get_finished_spans()
-    assert len(spans) == 3
+    assert len(spans) == 2
+    assert spans[0].status.status_code == StatusCode.UNSET
 
-    sep_attrs = spans[0].attributes or {}
-    assert sep_attrs.get(server_attributes.SERVER_ADDRESS) == "colbert.local"
-    assert sep_attrs.get(server_attributes.SERVER_PORT) == 8893
-
-    mal_attrs = spans[1].attributes or {}
-    assert mal_attrs.get(server_attributes.SERVER_ADDRESS) is None
-    assert mal_attrs.get(server_attributes.SERVER_PORT) == 9000
-
-    err_span = spans[2]
+    err_span = spans[1]
     assert err_span.status.status_code == StatusCode.ERROR
     err_attrs = err_span.attributes or {}
     assert err_attrs.get(error_attributes.ERROR_TYPE) == "ConnectionError"
@@ -612,9 +594,9 @@ def test_retrieve_subclass_overriding_forward(
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 2
     span = spans[0]
-    assert span.name == "retrieval articles_v1"
+    assert span.name == "retrieval"
     attrs = span.attributes or {}
-    assert attrs.get(GenAI.GEN_AI_DATA_SOURCE_ID) == "articles_v1"
+    assert GenAI.GEN_AI_DATA_SOURCE_ID not in attrs
     assert attrs.get(GenAI.GEN_AI_RETRIEVAL_QUERY_TEXT) == "What is Weaviate?"
     assert attrs.get(_GEN_AI_RETRIEVAL_TOP_K) == 2
     docs = attrs.get(GenAI.GEN_AI_RETRIEVAL_DOCUMENTS)

@@ -69,12 +69,27 @@ class TelemetryHandlerRetrievalTest(_RetrievalTestBase):  # pylint: disable=too-
         self.assertEqual(len(spans), 1)
         self.assertEqual(spans[0].name, "retrieval")
 
-    def test_retrieval_span_kind_is_client(self) -> None:
+    def test_retrieval_span_kind_is_internal(self) -> None:
         invocation = self.handler.retrieval()
         invocation.stop()
 
         spans = self._get_finished_spans()
-        self.assertEqual(spans[0].kind, SpanKind.CLIENT)
+        self.assertEqual(spans[0].kind, SpanKind.INTERNAL)
+
+    def test_deprecated_arguments_keep_client_span_kind(self) -> None:
+        for arguments in (
+            {"data_source_id": "DS123"},
+            {"provider": "pinecone"},
+            {"request_model": "text-embedding-ada-002"},
+            {"server_address": "db.example.com"},
+            {"server_port": 443},
+        ):
+            with self.subTest(arguments=arguments):
+                self.span_exporter.clear()
+                self.handler.retrieval(**arguments).stop()
+
+                (span,) = self._get_finished_spans()
+                self.assertEqual(span.kind, SpanKind.CLIENT)
 
     def test_retrieval_records_monotonic_start(self) -> None:
         with patch("timeit.default_timer", return_value=42.0):

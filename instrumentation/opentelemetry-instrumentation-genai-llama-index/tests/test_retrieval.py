@@ -182,7 +182,7 @@ def test_retrieval_captures_documents_and_query(
 ) -> None:
     _Retriever().retrieve("Where is Paris?")
     span = _span(span_exporter)
-    assert span.kind == SpanKind.CLIENT
+    assert span.kind == SpanKind.INTERNAL
     assert (
         span.attributes[GenAIAttributes.GEN_AI_OPERATION_NAME] == "retrieval"
     )

@@ -35,6 +35,9 @@ from opentelemetry.util.types import AttributeValue
 CLIENT_RETRIEVAL_CONTEXT_KEY: Final[str] = (
     "opentelemetry.genai.client.retrieval.context"
 )
+INTERNAL_RETRIEVAL_CONTEXT_KEY: Final[str] = (
+    "opentelemetry.genai.internal.retrieval.context"
+)
 _GEN_AI_RETRIEVAL_TOP_K: Final = "gen_ai.retrieval.top_k"
 
 
@@ -59,19 +62,21 @@ class RetrievalInvocation(GenAIInvocation):
 
     Use handler.retrieval() rather than constructing this directly.
 
-    Reference: https://github.com/open-telemetry/semantic-conventions/blob/main/docs/gen-ai/gen-ai-spans.md#retrievals
+    Reference: https://github.com/open-telemetry/semantic-conventions-genai/blob/main/docs/gen-ai/retrieval.md
 
     Semantic convention attributes for retrieval spans:
     - gen_ai.operation.name: "retrieval" (Required)
     - error.type: Error type if operation failed (Conditionally Required)
+    - gen_ai.retrieval.top_k: Maximum number of documents to return (Recommended)
+    - gen_ai.retrieval.documents: Retrieved documents (Opt-In, may contain sensitive data)
+    - gen_ai.retrieval.query.text: Query text (Opt-In, may contain sensitive data)
+
+    Only the deprecated ``gen_ai.retrieval.client`` span also has:
     - gen_ai.data_source.id: Data source identifier (Conditionally Required, when applicable)
     - gen_ai.provider.name: Provider name (Conditionally Required, when applicable)
     - gen_ai.request.model: Model name if applicable (Conditionally Required, if available)
     - server.port: Server port (Conditionally Required, if server.address is set)
-    - gen_ai.retrieval.top_k: Maximum number of documents to return (Recommended)
     - server.address: Server address (Recommended)
-    - gen_ai.retrieval.documents: Retrieved documents (Opt-In, may contain sensitive data)
-    - gen_ai.retrieval.query.text: Query text (Opt-In, may contain sensitive data)
     """
 
     _exception_event_name = "gen_ai.client.operation.exception"
@@ -90,6 +95,7 @@ class RetrievalInvocation(GenAIInvocation):
         content_capturing_mode: ContentCapturingMode | None = None,
         start_span: bool = True,
         context: Context | None = None,
+        context_key: str = CLIENT_RETRIEVAL_CONTEXT_KEY,
         _attach_to_context: bool = True,
     ) -> None:
         """Use handler.retrieval() instead of calling this directly."""
@@ -112,6 +118,7 @@ class RetrievalInvocation(GenAIInvocation):
             server_address=server_address,
             server_port=server_port,
         )
+        self._retrieval_context_key: str = context_key
         super().__init__(
             tracer,
             instruments,
@@ -121,7 +128,9 @@ class RetrievalInvocation(GenAIInvocation):
             span_name=f"{_operation_name} {data_source_id}"
             if data_source_id
             else _operation_name,
-            span_kind=SpanKind.CLIENT,
+            span_kind=SpanKind.CLIENT
+            if context_key == CLIENT_RETRIEVAL_CONTEXT_KEY
+            else SpanKind.INTERNAL,
             start_attributes=start_attributes,
             content_capturing_mode=content_capturing_mode,
             start_span=start_span,
@@ -129,7 +138,7 @@ class RetrievalInvocation(GenAIInvocation):
             _attach_to_context=_attach_to_context,
             attributes=self._data.attributes,
             metric_attributes=self._data.metric_attributes,
-            context_key=CLIENT_RETRIEVAL_CONTEXT_KEY,
+            context_key=context_key,
             dataclass_class_object=RetrievalData,
         )
         self._data_source_id: str | None = data_source_id
@@ -292,7 +301,7 @@ class RetrievalInvocation(GenAIInvocation):
         if error is not None:
             self._apply_error_attributes(error)
         ctx_data = get_value(
-            CLIENT_RETRIEVAL_CONTEXT_KEY, context=self._span_context
+            self._retrieval_context_key, context=self._span_context
         )
         if isinstance(ctx_data, RetrievalData):
             self._enrich_from_context(ctx_data)
@@ -325,9 +334,10 @@ class SuppressedRetrievalInvocation(RetrievalInvocation):
         server_port: int | None = None,
         content_capturing_mode: ContentCapturingMode | None = None,
         context: Context | None = None,
+        context_key: str = CLIENT_RETRIEVAL_CONTEXT_KEY,
         _attach_to_context: bool = True,
     ) -> None:
-        ctx_data = get_value(CLIENT_RETRIEVAL_CONTEXT_KEY, context=context)
+        ctx_data = get_value(context_key, context=context)
         (
             self._capture_content_to_context,
             _upload_completion,
@@ -348,6 +358,7 @@ class SuppressedRetrievalInvocation(RetrievalInvocation):
             content_capturing_mode=effective_content_mode,
             start_span=False,
             context=context,
+            context_key=context_key,
             _attach_to_context=_attach_to_context,
         )
 
@@ -368,7 +379,7 @@ class SuppressedRetrievalInvocation(RetrievalInvocation):
             return
         self._finished = True
         ctx_data = get_value(
-            CLIENT_RETRIEVAL_CONTEXT_KEY, context=self._span_context
+            self._retrieval_context_key, context=self._span_context
         )
         if isinstance(ctx_data, RetrievalData):
             self.publish_to_context(ctx_data)

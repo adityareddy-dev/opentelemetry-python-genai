@@ -30,6 +30,7 @@ from opentelemetry.semconv.attributes import (
     server_attributes,
 )
 from opentelemetry.test.test_base import TestBase
+from opentelemetry.trace import SpanKind
 from opentelemetry.trace.status import StatusCode
 from opentelemetry.util.genai._conversation_context import (
     with_conversation_id,
@@ -55,6 +56,7 @@ from opentelemetry.util.genai.invocation import (
     CLIENT_FETCH_RESPONSE_CONTEXT_KEY,
     CLIENT_INFERENCE_CONTEXT_KEY,
     CLIENT_RETRIEVAL_CONTEXT_KEY,
+    INTERNAL_RETRIEVAL_CONTEXT_KEY,
     EmbeddingData,
     EmbeddingInvocation,
     FetchResponseData,
@@ -2586,6 +2588,10 @@ class TestRetrievalContext(BaseContextTest):
             CLIENT_RETRIEVAL_CONTEXT_KEY,
             "opentelemetry.genai.client.retrieval.context",
         )
+        self.assertEqual(
+            INTERNAL_RETRIEVAL_CONTEXT_KEY,
+            "opentelemetry.genai.internal.retrieval.context",
+        )
 
     def test_retrieval_context_data_merge(self) -> None:
         data1 = RetrievalData(data_source_id="ds-1", retrieval_top_k=5)
@@ -2656,6 +2662,33 @@ class TestRetrievalContext(BaseContextTest):
         self.assertEqual(attrs.get("gen_ai.retrieval.top_k"), 20)
         self.assertEqual(attrs.get("custom.retrieval"), "val")
 
+    def test_nested_internal_retrieval_deduplication(self) -> None:
+        with self.handler.retrieval():
+            with self.handler.retrieval() as inner:
+                self.assertIsInstance(inner, SuppressedRetrievalInvocation)
+                inner.top_k = 20
+
+        (span,) = self.span_exporter.get_finished_spans()
+        self.assertEqual(span.kind, SpanKind.INTERNAL)
+        self.assertEqual(span.attributes.get("gen_ai.retrieval.top_k"), 20)
+
+    def test_internal_retrieval_keeps_nested_client_retrieval(self) -> None:
+        with self.handler.retrieval() as outer:
+            with self.handler.retrieval(
+                server_address="search.inner.com"
+            ) as inner:
+                self.assertNotIsInstance(inner, SuppressedRetrievalInvocation)
+
+        client_span, internal_span = self.span_exporter.get_finished_spans()
+        self.assertEqual(client_span.kind, SpanKind.CLIENT)
+        self.assertEqual(
+            client_span.parent.span_id, outer.span.get_span_context().span_id
+        )
+        self.assertEqual(internal_span.kind, SpanKind.INTERNAL)
+        self.assertNotIn(
+            server_attributes.SERVER_ADDRESS, internal_span.attributes
+        )
+
     def test_enrich_from_context_does_not_override_content(self) -> None:
         with self.handler.retrieval(data_source_id="root-ds") as outer:
             outer._data.retrieval_query_text = "root query"
@@ -2702,7 +2735,7 @@ class TestRetrievalContext(BaseContextTest):
     def test_nested_retrieval_enrichment_applies_non_content_fields_to_span(
         self,
     ) -> None:
-        with self.handler.retrieval():
+        with self.handler.retrieval(provider="outer-provider"):
             with self.handler.retrieval(
                 data_source_id="inner-ds",
                 provider="inner-provider",
@@ -2716,7 +2749,7 @@ class TestRetrievalContext(BaseContextTest):
         attrs = span.attributes
         self.assertEqual(attrs.get(GenAI.GEN_AI_DATA_SOURCE_ID), "inner-ds")
         self.assertEqual(
-            attrs.get(GenAI.GEN_AI_PROVIDER_NAME), "inner-provider"
+            attrs.get(GenAI.GEN_AI_PROVIDER_NAME), "outer-provider"
         )
         self.assertEqual(attrs.get(GenAI.GEN_AI_REQUEST_MODEL), "inner-model")
         self.assertEqual(

@@ -1,0 +1,1 @@
+Deprecate the `data_source_id`, `provider`, `request_model`, `server_address` and `server_port` arguments of `TelemetryHandler.retrieval()`; passing any of them still starts the deprecated CLIENT span.

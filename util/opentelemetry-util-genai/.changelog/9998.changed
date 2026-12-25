@@ -1,0 +1,1 @@
+Start an INTERNAL `gen_ai.retrieval` span from `TelemetryHandler.retrieval()` instead of a CLIENT span.

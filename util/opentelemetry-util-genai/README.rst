@@ -106,7 +106,8 @@ Exported from ``opentelemetry.util.genai.invocation``:
 - Inference: ``CLIENT_INFERENCE_CONTEXT_KEY``, ``InferenceData``
 - Embedding: ``CLIENT_EMBEDDING_CONTEXT_KEY``, ``EmbeddingData``
 - Fetch Response: ``CLIENT_FETCH_RESPONSE_CONTEXT_KEY``, ``FetchResponseData``
-- Retrieval: ``CLIENT_RETRIEVAL_CONTEXT_KEY``, ``RetrievalData``
+- Retrieval: ``INTERNAL_RETRIEVAL_CONTEXT_KEY``, ``RetrievalData``
+- Client retrieval (deprecated): ``CLIENT_RETRIEVAL_CONTEXT_KEY``, ``RetrievalData``
 
 **Content capture and completion upload controls:**
 
@@ -181,7 +182,7 @@ Set ``RetrievalInvocation.documents`` using
 
     from opentelemetry.util.genai.types import RetrievalDocument
 
-    with handler.retrieval(data_source_id="my-index") as invocation:
+    with handler.retrieval() as invocation:
         invocation.documents = [RetrievalDocument(id="doc-1", score=0.9)]
 
 The model contains only the optional ``id`` and ``score`` fields; unset

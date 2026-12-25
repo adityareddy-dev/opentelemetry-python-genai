@@ -48,18 +48,14 @@ def test_knowledge_search_content_capture(
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
     span = spans[0]
-    assert span.name == "retrieval test_kb"
-    assert span.kind == SpanKind.CLIENT
+    assert span.name == "retrieval"
+    assert span.kind == SpanKind.INTERNAL
     assert (
         span.attributes.get(GenAIAttributes.GEN_AI_OPERATION_NAME)
         == "retrieval"
     )
-    assert (
-        span.attributes.get(GenAIAttributes.GEN_AI_DATA_SOURCE_ID) == "test_kb"
-    )
-    assert (
-        span.attributes.get(GenAIAttributes.GEN_AI_PROVIDER_NAME) == "pgvector"
-    )
+    assert GenAIAttributes.GEN_AI_DATA_SOURCE_ID not in span.attributes
+    assert GenAIAttributes.GEN_AI_PROVIDER_NAME not in span.attributes
     assert span.attributes.get(GEN_AI_RETRIEVAL_TOP_K) == 5
     assert (
         span.attributes.get(GenAIAttributes.GEN_AI_RETRIEVAL_QUERY_TEXT)
@@ -90,15 +86,12 @@ def test_knowledge_search_no_content_capture(
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
     span = spans[0]
-    assert span.name == "retrieval private_kb"
+    assert span.name == "retrieval"
     assert (
         span.attributes.get(GenAIAttributes.GEN_AI_OPERATION_NAME)
         == "retrieval"
     )
-    assert (
-        span.attributes.get(GenAIAttributes.GEN_AI_DATA_SOURCE_ID)
-        == "private_kb"
-    )
+    assert GenAIAttributes.GEN_AI_DATA_SOURCE_ID not in span.attributes
     assert span.attributes.get(GEN_AI_RETRIEVAL_TOP_K) == 3
     assert GenAIAttributes.GEN_AI_RETRIEVAL_QUERY_TEXT not in span.attributes
     assert GenAIAttributes.GEN_AI_RETRIEVAL_DOCUMENTS not in span.attributes
@@ -137,11 +130,9 @@ def test_knowledge_asearch_content_capture(
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
     span = spans[0]
-    assert span.name == "retrieval async_kb"
-    assert (
-        span.attributes.get(GenAIAttributes.GEN_AI_DATA_SOURCE_ID)
-        == "async_kb"
-    )
+    assert span.name == "retrieval"
+    assert span.kind == SpanKind.INTERNAL
+    assert GenAIAttributes.GEN_AI_DATA_SOURCE_ID not in span.attributes
     assert span.attributes.get(GEN_AI_RETRIEVAL_TOP_K) == 2
     assert (
         span.attributes.get(GenAIAttributes.GEN_AI_RETRIEVAL_QUERY_TEXT)
@@ -176,15 +167,12 @@ def test_knowledge_asearch_no_content_capture(
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
     span = spans[0]
-    assert span.name == "retrieval private_async_kb"
+    assert span.name == "retrieval"
     assert (
         span.attributes.get(GenAIAttributes.GEN_AI_OPERATION_NAME)
         == "retrieval"
     )
-    assert (
-        span.attributes.get(GenAIAttributes.GEN_AI_DATA_SOURCE_ID)
-        == "private_async_kb"
-    )
+    assert GenAIAttributes.GEN_AI_DATA_SOURCE_ID not in span.attributes
     assert span.attributes.get(GEN_AI_RETRIEVAL_TOP_K) == 3
     assert GenAIAttributes.GEN_AI_RETRIEVAL_QUERY_TEXT not in span.attributes
     assert GenAIAttributes.GEN_AI_RETRIEVAL_DOCUMENTS not in span.attributes
@@ -209,7 +197,7 @@ def test_knowledge_retrieve_delegation(
 
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
-    assert spans[0].name == "retrieval retrieve_kb"
+    assert spans[0].name == "retrieval"
 
 
 def test_knowledge_aretrieve_delegation(
@@ -236,7 +224,7 @@ def test_knowledge_aretrieve_delegation(
 
     spans = span_exporter.get_finished_spans()
     assert len(spans) == 1
-    assert spans[0].name == "retrieval aretrieve_kb"
+    assert spans[0].name == "retrieval"
 
 
 def test_knowledge_search_error(

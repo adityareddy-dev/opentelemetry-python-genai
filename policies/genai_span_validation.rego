@@ -106,9 +106,10 @@ deny contains _span_finding(
 
 # `_expected_for_op(op, kind)` returns the expected-attribute manifest for a
 # span given its `gen_ai.operation.name` and span kind. Most operations ignore
-# kind (second arg is a wildcard); invoke_agent dispatches on it because
-# semconv splits it into separate internal and client spans. Undefined (→ no
-# violations) for an unmapped op or an unexpected agent span kind.
+# kind (second arg is a wildcard); invoke_agent and retrieval dispatch on it
+# because semconv splits them into separate internal and client spans.
+# Undefined (→ no violations) for an unmapped op or an unexpected agent or
+# retrieval span kind.
 _expected_for_op("chat", _) := _inference_expected
 
 _expected_for_op("generate_content", _) := _inference_expected
@@ -123,7 +124,7 @@ _expected_for_op("invoke_agent", kind) := _invoke_agent_expected[kind]
 
 _expected_for_op("create_agent", _) := _create_agent_expected
 
-_expected_for_op("retrieval", _) := _retrieval_expected
+_expected_for_op("retrieval", kind) := _retrieval_expected[kind]
 
 _expected_for_op("invoke_workflow", _) := _invoke_agent_expected["internal"]
 
@@ -194,8 +195,16 @@ _create_agent_expected := {
 	"gen_ai.agent.id",
 }
 
-# Retrieval. Only gen_ai.operation.name is unconditionally required.
-_retrieval_expected := {
+# Retrieval (internal).
+# Required: gen_ai.operation.name.
+_retrieval_expected["internal"] := {
+	"gen_ai.operation.name",
+}
+
+# Retrieval (client, deprecated).
+# Required: gen_ai.operation.name.
+# Always-emit Recommended: server.address.
+_retrieval_expected["client"] := {
 	"gen_ai.operation.name",
 	"server.address",
 }
@@ -239,15 +248,16 @@ deny contains _span_finding(
 # returns the set of kinds semconv allows; a span whose kind is outside that
 # set is flagged. Single-element sets are the unambiguous cases (inference and
 # embeddings are remote calls → CLIENT; tool execution runs in-process →
-# INTERNAL). `invoke_agent` / `create_agent` may be same-process or remote, so
-# both kinds are allowed. Undefined (→ no violation) for unmapped ops.
+# INTERNAL). `invoke_agent` / `create_agent` / `retrieval` may be same-process
+# or remote, so both kinds are allowed. Undefined (→ no violation) for unmapped
+# ops.
 _expected_kinds_for_op["chat"]             := {"client"}
 _expected_kinds_for_op["generate_content"] := {"client"}
 _expected_kinds_for_op["text_completion"]  := {"client"}
 _expected_kinds_for_op["embeddings"]       := {"client"}
 _expected_kinds_for_op["execute_tool"]     := {"internal"}
 _expected_kinds_for_op["invoke_workflow"]  := {"internal"}
-_expected_kinds_for_op["retrieval"]        := {"client"}
+_expected_kinds_for_op["retrieval"]        := {"internal", "client"}
 _expected_kinds_for_op["invoke_agent"]     := {"internal", "client"}
 _expected_kinds_for_op["create_agent"]     := {"internal", "client"}
 

@@ -92,7 +92,7 @@ from opentelemetry.semconv._incubating.attributes import (
 )
 from opentelemetry.semconv.attributes import error_attributes
 from opentelemetry.test_util_genai.instrumentor import instrument
-from opentelemetry.trace import StatusCode
+from opentelemetry.trace import SpanKind, StatusCode
 from opentelemetry.util.genai.handler import TelemetryHandler
 from opentelemetry.util.genai.invocation import (
     InferenceInvocation,
@@ -1914,13 +1914,10 @@ async def test_retriever_invocation(
     (span,) = span_exporter.get_finished_spans()
     assert span.status.status_code == StatusCode.UNSET
     attrs = span.attributes
+    assert span.kind == SpanKind.INTERNAL
     assert attrs[GenAI.GEN_AI_OPERATION_NAME] == "retrieval"
-    assert attrs.get(GenAI.GEN_AI_PROVIDER_NAME) == metadata.get(
-        "ls_vector_store_provider"
-    )
-    assert attrs.get(GenAI.GEN_AI_REQUEST_MODEL) == metadata.get(
-        "ls_embedding_model"
-    )
+    assert GenAI.GEN_AI_PROVIDER_NAME not in attrs
+    assert GenAI.GEN_AI_REQUEST_MODEL not in attrs
     assert GenAI.GEN_AI_CONVERSATION_ID not in attrs
     if content_capture == ContentCapturingMode.SPAN_ONLY:
         assert (

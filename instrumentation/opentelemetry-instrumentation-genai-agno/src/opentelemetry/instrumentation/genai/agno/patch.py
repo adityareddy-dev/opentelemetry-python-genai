@@ -1715,49 +1715,7 @@ def _start_retrieval_invocation(
     kwargs: dict[str, Any],
     wrapped: Callable[..., Any],
 ) -> RetrievalInvocation:
-    vector_db = instance.vector_db
-    data_source_id = (
-        instance.name
-        or (
-            getattr(vector_db, "name", None) if vector_db is not None else None
-        )
-        or (
-            getattr(vector_db, "collection", None)
-            if vector_db is not None
-            else None
-        )
-        or (
-            getattr(vector_db, "table_name", None)
-            if vector_db is not None
-            else None
-        )
-    )
-    provider = None
-    if vector_db is not None:
-        provider = (
-            getattr(vector_db, "provider", None)
-            or vector_db.__class__.__name__.lower()
-        )
-
-    embedder = (
-        getattr(vector_db, "embedder", None) if vector_db is not None else None
-    )
-    request_model = None
-    if embedder is not None:
-        request_model = getattr(embedder, "id", None) or getattr(
-            embedder, "model", None
-        )
-
-    invocation = handler.retrieval(
-        data_source_id=str(data_source_id)
-        if data_source_id is not None
-        else None,
-        provider=str(provider).lower() if provider is not None else None,
-        request_model=str(request_model)
-        if request_model is not None
-        else None,
-        _attach_to_context=False,
-    )
+    invocation = handler.retrieval(_attach_to_context=False)
 
     if invocation.should_capture_content:
         query = get_argument("query", wrapped, args, kwargs)
